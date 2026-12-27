@@ -1,0 +1,8 @@
+{
+  "serverUrl":"https://your-app.vercel.app",
+  "storageUrl":"https://your-project.supabase.co",
+  "deviceId":"replace-with-device-id-from-admin-setup",
+  "deviceToken":"replace-with-one-time-generated-secret",
+  "pollSeconds":5,
+  "tempDirectory":"./temp"
+}

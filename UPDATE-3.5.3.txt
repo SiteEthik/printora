@@ -1,0 +1,15 @@
+Printora 3.5.3 | Existing 3.5 deployment
+
+1. Use the same Vercel project and Supabase 3.5 database. No additional SQL, keys, cron changes or new environment variables. No 4.0 migration. Existing customer QR URLs stay the same.
+2. Extract the website ZIP and deploy the source folder that contains package.json. Include all four files in public/connect35 and the windows-print-bridge folder. Keep your existing environment settings. If updating only individual files, use this list.
+   app/admin/dashboard.tsx
+   app/print/[slug]/portal.tsx
+   app/finish.css
+   lib/connector-download.ts
+   lib/runtime.json
+   public/connect35/ (all four .bin files)
+   windows-print-bridge/ (source only)
+   tests/changes.test.ts
+   tests/paired-download.test.ts
+3. After deployment an approved owner logs into their store on the Windows x64 printer PC and opens Printers > Download printer ZIP. Extract All into a fresh folder. Close older connectors before opening Start-Printora.cmd. Keep it open. No separate Node install, pairing code or config copy. The browser combines verified common files with private device credentials. Do not share a downloaded store ZIP, config.json or bridge logs.
+4. Scan the current QR. In Print settings choose 1 to 99 copies for every uploaded file. Example: two pages, three copies and Rs 2 per page should total Rs 12 for single-sided prints. Confirm the dashboard and run a physical sample before using real documents.

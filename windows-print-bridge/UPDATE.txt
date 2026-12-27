@@ -1,0 +1,8 @@
+Printora Connect 3.5 | Existing printer PC
+1. Close the old launcher or stop its service after the queue is clear.
+2. Extract this ZIP in a NEW folder. Copy only your private config.json from the old folder. Never share it. Do not copy node_modules.
+3. Install Node.js 24 LTS for Windows x64 if needed. Double-click Start-Printora.cmd with internet access. Keep the window running. No new pairing needed.
+4. Refresh Orders. Print one known nonblank PDF, then one photo. Confirm the right physical printer and check the tray before retrying.
+5. For a local render check after installation run node --test check-render.js from this folder. It uses generated samples and no paper.
+If a Windows printer test page also comes out blank, check the cartridge, ink/toner, nozzle test and manufacturer driver. Do not keep resending the job.
+For a new shop, download a paired connector from the updated dashboard instead.

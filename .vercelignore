@@ -1,0 +1,8 @@
+.env*
+windows-print-bridge/config.json
+windows-print-bridge/temp
+windows-print-bridge/node_modules
+*.log
+Launch-Printora.cmd
+setup.mjs
+.tools

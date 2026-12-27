@@ -1,0 +1,2 @@
+3.5.4 replaces the PDF rendering path with local PDFium, form rendering and lossless RGB output at up to 300 dpi. Large photos and scans may require smaller batches due to the 180 MiB compressed job limit per file.
+Deploy this full website source including public/connect35, lib/runtime.json and windows-print-bridge together. No database changes. Stop the previous connector and download a fresh paired ZIP from Printers. Extract in a new folder and run Start-Printora.cmd. Do not run two connectors at once.

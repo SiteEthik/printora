@@ -1,0 +1,17 @@
+{
+  "name": "smart-csc-windows-print-bridge",
+  "version": "2.0.0",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "start": "node index.js",
+    "check": "node index.js --check"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "^0.1.89",
+    "pdf-lib": "^1.17.1",
+    "pdf-to-printer": "5.8.1",
+    "pdfjs-dist": "^5.4.624",
+    "@hyzyla/pdfium": "3.0.1"
+  }
+}
