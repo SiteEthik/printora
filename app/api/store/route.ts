@@ -67,6 +67,43 @@ export async function POST(req: Request) {
       return Response.json({ id: data });
     }
     const sid = z.uuid().parse(b.id);
+    if (b.action === "delete") {
+      if (!root) throw Error("FORBIDDEN");
+      const { data: files, error: filesError } = await db
+        .from("order_files")
+        .select("storage_path")
+        .eq("shop_id", sid);
+      if (filesError) throw filesError;
+      const paths = (files ?? []).map((file) => file.storage_path);
+      if (paths.length) {
+        const { error: storageError } = await db.storage
+          .from("print-documents")
+          .remove(paths);
+        if (storageError) throw storageError;
+      }
+      // Delete dependent records first. This permanently removes the store and
+      // its operational history; it does not delete the owners' auth accounts.
+      const deletions: [string, string][] = [
+        ["print_jobs", "shop_id"],
+        ["payments_or_bills", "shop_id"],
+        ["order_files", "shop_id"],
+        ["order_status_history", "shop_id"],
+        ["print_orders", "shop_id"],
+        ["printers", "shop_id"],
+        ["printer_devices", "shop_id"],
+        ["pricing_rules", "shop_id"],
+        ["customers", "shop_id"],
+        ["audit_logs", "shop_id"],
+        ["shop_members", "shop_id"],
+        ["shop_settings", "shop_id"],
+        ["shops", "id"],
+      ];
+      for (const [table, column] of deletions) {
+        const { error } = await db.from(table).delete().eq(column, sid);
+        if (error) throw error;
+      }
+      return Response.json({ ok: true });
+    }
     if (b.action === "pair") {
       const { data: m } = await db
         .from("shop_members")

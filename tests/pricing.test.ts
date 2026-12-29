@@ -18,6 +18,7 @@ const settings: PrintSettings = {
   copies: 2,
   orientation: "portrait",
   pageRange: "all",
+  scaling: "fit",
 };
 
 describe("page ranges", () => {

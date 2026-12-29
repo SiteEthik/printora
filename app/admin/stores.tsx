@@ -327,6 +327,20 @@ export default function Stores({
                       >
                         Suspend
                       </button>
+                      <button
+                        type="button"
+                        className="danger"
+                        disabled={busy}
+                        onClick={() => {
+                          const accepted = confirm(
+                            "PERMANENTLY DELETE “" + s.name + "”? This removes the store, its orders, bills, print files, members, and activity history. Owner login accounts will remain. This cannot be undone.",
+                          );
+                          if (accepted)
+                            run({ action: "delete", id: s.id });
+                        }}
+                      >
+                        Delete store permanently
+                      </button>
                     </form>
                   ) : (
                     <>
