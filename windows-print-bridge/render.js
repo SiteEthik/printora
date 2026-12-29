@@ -17,10 +17,16 @@ function selected(range, n) {
 }
 
 // Render embedded glyphs, annotations and forms together before Windows spooling.
-// Use an opaque RGB image so no printer-side font substitution is needed.
+// Every page is composited onto the selected physical paper size with a safe
+// printable margin. This is the actual fit-to-printable-area operation, not UI metadata.
 async function prepare(bytes, file, settings) {
   const out = await PDFDocument.create();
   let engine, pdf, photo, visible = false, size = 0;
+  const paper = { A4: [595.28, 841.89], A3: [841.89, 1190.55], A5: [419.53, 595.28], Legal: [612, 1008], Letter: [612, 792] };
+  let [paperW, paperH] = paper[settings.paperSize] || paper.A4;
+  if (settings.orientation === "landscape") [paperW, paperH] = [paperH, paperW];
+  const margin = 18;
+  const printableW = paperW - margin * 2, printableH = paperH - margin * 2;
   try {
     if (file.mimeType === "application/pdf") {
       engine = await PDFiumLibrary.init();
@@ -70,11 +76,13 @@ async function prepare(bytes, file, settings) {
         Type: "XObject", Subtype: "Image", Width: w, Height: h,
         ColorSpace: "DeviceRGB", BitsPerComponent: 8, Filter: "FlateDecode",
       });
-      const factor = page ? 1 : 595 / Math.max(width, height);
-      const target = out.addPage([width * factor, height * factor]);
+      const target = out.addPage([paperW, paperH]);
+      const fit = settings.scaling === "actual" ? 1 : Math.min(printableW / width, printableH / height);
+      const placedW = width * fit, placedH = height * fit;
+      const x = (paperW - placedW) / 2, y = (paperH - placedH) / 2;
       const key = target.node.newXObject("Page", out.context.register(image));
       target.pushOperators(...drawImage(key, {
-        x: 0, y: 0, width: target.getWidth(), height: target.getHeight(),
+        x, y, width: placedW, height: placedH,
         rotate: degrees(0), xSkew: degrees(0), ySkew: degrees(0),
       }));
     }

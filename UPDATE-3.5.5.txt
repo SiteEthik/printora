@@ -1,0 +1,16 @@
+PRINTORA 3.5.5 — upload and print-fit patch
+
+Changes:
+- Customer upload UI and order API now use a 100 MiB combined limit (up to 10 files); oversized requests receive an explicit 100 MB message.
+- Supabase private bucket and order_files size constraint are raised to 100 MiB by migration 20261230100000_upload_limit_100mb.sql.
+- Windows bridge accepts files up to 100 MiB.
+- Print bridge rasterizes each PDF/image page and places it centered on the selected paper size with an 18 pt safe margin, preserving aspect ratio and supporting portrait/landscape. Fit is the default; customers can select Actual size.
+
+Deployment:
+1. Apply supabase/migrations/20261230100000_upload_limit_100mb.sql.
+2. Set MAX_UPLOAD_BYTES=104857600 or leave it unset.
+3. Ensure Supabase project-level max upload size permits 100 MiB.
+4. For self-hosting, configure the reverse proxy body limit to at least 105 MiB.
+5. Note: Vercel's request-body limit is below 100 MiB. This release's current multipart API flow cannot deliver 100 MiB uploads on Vercel; direct signed Supabase Storage uploads and a finalize endpoint are still required there.
+
+Not included in this patch: Super Admin store deletion, private billing notes/payment ledger UI/API/database migration. Existing store data and records are untouched.

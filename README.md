@@ -68,3 +68,9 @@ Run npm.cmd test, npm.cmd run lint and npm.cmd run build. Tests use embedded Pos
 Supabase Cron handles minute cleanup. Vercel runs a daily fallback. Monitor the cron, stale uploads, backup retention and private bucket usage. Pending files need operator review. File parsing is not antivirus scanning. Before public rollout, add malware scanning, external rate limiting (current limiter is per instance), monitoring and a review process for interrupted jobs. Use a restricted Windows account and keep the print software patched.
 
 See docs/TROUBLESHOOTING.md for recovery. docs/V1_AUDIT.md is historical context only.
+
+### PRINTORA 3.5.5 upload-size deployment note
+
+The application-side ceiling is 100 MiB (combined across up to 10 files), and the `print-documents` private Supabase Storage bucket plus `order_files.size_bytes` constraint are updated by `20261230100000_upload_limit_100mb.sql`. Apply this migration in Supabase before deploying. Set `MAX_UPLOAD_BYTES=104857600` (or leave unset) in the server environment.
+
+**Important hosting constraint:** this version still submits files through the Next.js multipart API route. Vercel's request-body limit is lower than 100 MiB, so 100 MiB uploads cannot be guaranteed on Vercel until the upload workflow is changed to direct, signed Supabase Storage uploads with a finalize-order API. Self-hosted deployments must also raise their reverse-proxy request-body limit to at least 105 MiB. Supabase project-level upload limits must permit 100 MiB; the bucket setting cannot exceed the project's configured maximum.

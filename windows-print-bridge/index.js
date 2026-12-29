@@ -70,7 +70,7 @@ async function syncPrinters() {
   const printers = await detected();
   await api("/api/bridge/sync", {
     method: "POST",
-    body: JSON.stringify({ version: "3.5.0", printers }),
+    body: JSON.stringify({ version: "3.5.5", printers }),
   });
   log("info", `Synced ${printers.length} printer(s)`);
   return printers;
@@ -83,7 +83,7 @@ function normalizeOptions(settings, printerName) {
     orientation: settings.orientation,
     monochrome: settings.mode === "bw",
     side: settings.side === "double" ? "duplexlong" : "simplex",
-    scale: "fit",
+    scale: settings.scaling === "actual" ? "noscale" : "fit",
     silent: true,
   };
 }
@@ -94,7 +94,7 @@ async function download(file, jobId, settings) {
     url.origin !== new URL(config.storageUrl).origin ||
     !url.pathname.startsWith("/storage/v1/object/sign/print-documents/") ||
     !["image/jpeg", "image/png", "application/pdf"].includes(file.mimeType) ||
-    !(file.size > 0 && file.size <= 20971520)
+    !(file.size > 0 && file.size <= 104857600)
   )
     throw Error("Rejected document");
   const response = await fetch(url, {

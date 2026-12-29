@@ -18,6 +18,7 @@ export type PrintSettings = {
   copies: number;
   orientation: Orientation;
   pageRange: string;
+  scaling: "fit" | "actual";
 };
 
 export type PricingRule = {

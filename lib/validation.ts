@@ -7,6 +7,7 @@ export const printSettingsSchema = z.object({
   copies: z.coerce.number().int().min(1).max(99),
   orientation: z.enum(["portrait", "landscape"]),
   pageRange: z.string().trim().max(100).default("all"),
+  scaling: z.enum(["fit", "actual"]).default("fit"),
 });
 
 export const customerSchema = z.object({

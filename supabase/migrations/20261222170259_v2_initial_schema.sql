@@ -111,7 +111,7 @@ create table public.order_files (
   id uuid primary key default gen_random_uuid(), shop_id uuid not null references public.shops(id) on delete restrict,
   order_id uuid not null references public.print_orders(id) on delete cascade,
   storage_path text not null unique, original_name text not null, mime_type text not null check(mime_type in ('application/pdf','image/jpeg','image/png')),
-  size_bytes bigint not null check(size_bytes>0 and size_bytes<=20971520), page_count integer not null check(page_count between 1 and 2000),
+  size_bytes bigint not null check(size_bytes>0 and size_bytes<=104857600), page_count integer not null check(page_count between 1 and 2000),
   scan_status text not null default 'pending' check(scan_status in ('pending','clean','rejected','unavailable')),
   created_at timestamptz not null default now()
 );
@@ -175,7 +175,7 @@ grant execute on function public.claim_next_print_job(uuid,uuid) to service_role
 
 do $$ begin
   insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
-  values('print-documents','print-documents',false,20971520,array['application/pdf','image/jpeg','image/png'])
+  values('print-documents','print-documents',false,104857600,array['application/pdf','image/jpeg','image/png'])
   on conflict(id) do update set public=false,file_size_limit=excluded.file_size_limit,allowed_mime_types=excluded.allowed_mime_types;
 end $$;
 

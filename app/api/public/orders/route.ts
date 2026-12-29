@@ -56,12 +56,12 @@ export async function POST(request: NextRequest) {
         { error: "Upload between 1 and 10 files." },
         { status: 400 },
       );
-    if (files.reduce((n, f) => n + f.size, 0) > 4194304)
+    const maxBytes = Number(process.env.MAX_UPLOAD_BYTES || 100 * 1024 * 1024);
+    if (files.some((f) => f.size > maxBytes) || files.reduce((n, f) => n + f.size, 0) > maxBytes)
       return NextResponse.json(
-        { error: "4 MB total limit exceeded." },
+        { error: "Upload limit is 100 MB total. Remove or reduce files and try again." },
         { status: 413 },
       );
-    const maxBytes = Number(process.env.MAX_UPLOAD_BYTES || 20 * 1024 * 1024);
     const supabase = createAdminClient();
     const { data: shop } = await supabase
       .from("shops")

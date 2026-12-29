@@ -34,6 +34,7 @@ const initial: PrintSettings = {
   copies: 1,
   orientation: "portrait",
   pageRange: "all",
+  scaling: "fit",
 };
 
 export default function CustomerPortal({
@@ -112,9 +113,10 @@ export default function CustomerPortal({
     if (fileInput.current) fileInput.current.value = "";
     if (
       items.length + files.length > 10 ||
-      [...items, ...files].reduce((n, f) => n + f.size, 0) > 4194304
+      items.some((f) => f.size > 100 * 1024 * 1024) ||
+      [...items, ...files].reduce((n, f) => n + f.size, 0) > 100 * 1024 * 1024
     )
-      return setError("Use up to 10 files and 4 MB in total.");
+      return setError("Upload up to 10 files, with a maximum combined size of 100 MB. Each file must be 100 MB or smaller.");
     setReading(true);
     setError("");
     const next: LocalFile[] = [];
@@ -149,6 +151,9 @@ export default function CustomerPortal({
       }
     }
     setFiles((old) => [...old, ...next].slice(0, 10));
+    // Every newly selected upload starts with the safe fit setting, even if
+    // the customer used Actual size for a previous file/job.
+    if (next.length) setSettings((old) => ({ ...old, scaling: "fit" }));
     setReading(false);
   }
   async function submit() {
@@ -254,7 +259,7 @@ export default function CustomerPortal({
                 {reading ? "Reading pages…" : "Choose files or drop them here"}
               </h3>
               <p className="muted">
-                PDF, JPG or PNG · 4 MB total · up to 10 files
+                PDF, JPG or PNG · up to 100 MB total · up to 10 files
                 <br />
                 For Word and Excel, export to PDF first.
               </p>
@@ -428,6 +433,17 @@ export default function CustomerPortal({
                 >
                   <option value="portrait">Portrait</option>
                   <option value="landscape">Landscape</option>
+                </select>
+              </div>
+              <div className="field">
+                <label>Scaling</label>
+                <select
+                  className="input"
+                  value={settings.scaling}
+                  onChange={(e) => setSettings({ ...settings, scaling: e.target.value as "fit" | "actual" })}
+                >
+                  <option value="fit">Fit to Printable Area (recommended)</option>
+                  <option value="actual">Actual size</option>
                 </select>
               </div>
               <div className="field">
