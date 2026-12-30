@@ -14,6 +14,7 @@ import {
 import { PDFDocument } from "pdf-lib";
 import { calculateEstimate } from "@/lib/pricing";
 import type { OrderFileInput, PricingRule, PrintSettings } from "@/lib/types";
+import { createClient } from "@/lib/supabase/client";
 
 type Shop = {
   id: string;
@@ -165,16 +166,30 @@ export default function CustomerPortal({
     setBusy(true);
     setError("");
     try {
-      const body = new FormData();
-      body.set("shopSlug", shop.slug);
-      body.set("amount", String(estimate.amount));
-      body.set("settings", JSON.stringify(settings));
-      body.set("customer", JSON.stringify({ name, mobile, instructions }));
-      files.forEach(({ file }) => body.append("files", file));
+      const supabase = createClient();
+      const uploaded: Array<{ path: string; name: string; type: string; size: number }> = [];
+      for (const item of files) {
+        const signResponse = await fetch("/api/public/uploads/sign", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ shopSlug: shop.slug, name: item.file.name, type: item.file.type, size: item.file.size }),
+        });
+        const signData = await signResponse.json().catch(() => ({}));
+        if (!signResponse.ok || !signData.path || !signData.token)
+          throw new Error(signData.error || `Could not prepare upload for ${item.file.name}.`);
+        const { error: uploadError } = await supabase.storage
+          .from("print-documents")
+          .uploadToSignedUrl(signData.path, signData.token, item.file, {
+            contentType: item.file.type,
+            cacheControl: "0",
+          });
+        if (uploadError) throw new Error(`${item.file.name}: ${uploadError.message}`);
+        uploaded.push({ path: signData.path, name: item.file.name, type: item.file.type, size: item.file.size });
+      }
       const response = await fetch("/api/public/orders", {
         method: "POST",
-        body,
         headers: {
+          "Content-Type": "application/json",
           "Idempotency-Key":
             sessionStorage.getItem("print-idempotency-" + shop.id) ||
             (() => {
@@ -183,8 +198,17 @@ export default function CustomerPortal({
               return id;
             })(),
         },
+        body: JSON.stringify({
+          shopSlug: shop.slug,
+          amount: estimate.amount,
+          settings,
+          customer: { name, mobile, instructions },
+          files: uploaded,
+        }),
       });
-      const data = await response.json();
+      const data = await response.json().catch(() => ({
+        error: `Server returned an unexpected response (HTTP ${response.status}). Please retry.`
+      }));
       if (response.status === 409)
         sessionStorage.removeItem("print-idempotency-" + shop.id);
       if (!response.ok)

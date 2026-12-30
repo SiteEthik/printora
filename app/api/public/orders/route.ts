@@ -1,7 +1,7 @@
 import sharp from "sharp";
 import { NextRequest, NextResponse } from "next/server";
 import { PDFDocument } from "pdf-lib";
-import { createHash, randomBytes, randomUUID } from "crypto";
+import { createHash, randomBytes } from "crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { calculateEstimate, printerRange } from "@/lib/pricing";
 import {
@@ -34,97 +34,41 @@ export async function POST(request: NextRequest) {
       { status: 429 },
     );
   try {
-    const form = await request.formData();
-    const shopSlug = String(form.get("shopSlug") || "").trim();
+    const body = await request.json();
+    const shopSlug = String(body.shopSlug || "").trim();
     const idempotencyKey = request.headers.get("idempotency-key");
     if (!idempotencyKey || !/^[a-f0-9-]{20,64}$/i.test(idempotencyKey))
-      return NextResponse.json(
-        { error: "Invalid submission token." },
-        { status: 400 },
-      );
-    const settings = printSettingsSchema.parse(
-      JSON.parse(String(form.get("settings") || "{}")),
-    );
-    const customer = customerSchema.parse(
-      JSON.parse(String(form.get("customer") || "{}")),
-    );
-    const files = form
-      .getAll("files")
-      .filter((item): item is File => item instanceof File);
+      return NextResponse.json({ error: "Invalid submission token." }, { status: 400 });
+    const settings = printSettingsSchema.parse(body.settings || {});
+    const customer = customerSchema.parse(body.customer || {});
+    const files = Array.isArray(body.files) ? body.files : [];
     if (!files.length || files.length > 10)
-      return NextResponse.json(
-        { error: "Upload between 1 and 10 files." },
-        { status: 400 },
-      );
+      return NextResponse.json({ error: "Upload between 1 and 10 files." }, { status: 400 });
     const maxBytes = Number(process.env.MAX_UPLOAD_BYTES || 100 * 1024 * 1024);
-    if (files.some((f) => f.size > maxBytes) || files.reduce((n, f) => n + f.size, 0) > maxBytes)
-      return NextResponse.json(
-        { error: "Upload limit is 100 MB total. Remove or reduce files and try again." },
-        { status: 413 },
-      );
+    if (files.some((f: any) => !f || typeof f.path !== "string" || typeof f.name !== "string" || !ALLOWED_MIME.has(f.type) || !Number.isInteger(f.size) || f.size < 1 || f.size > maxBytes) || files.reduce((n: number, f: any) => n + (Number(f?.size) || 0), 0) > maxBytes)
+      return NextResponse.json({ error: "Upload limit is 100 MB total. Remove or reduce files and try again." }, { status: 413 });
     const supabase = createAdminClient();
-    const { data: shop } = await supabase
-      .from("shops")
-      .select("id,portal_enabled")
-      .eq("slug", shopSlug)
-      .eq("active", true)
-      .eq("subscription", "active")
-      .or("valid_until.is.null,valid_until.gt." + new Date().toISOString())
-      .single();
+    const { data: shop } = await supabase.from("shops").select("id,portal_enabled").eq("slug", shopSlug).eq("active", true).eq("subscription", "active").or("valid_until.is.null,valid_until.gt." + new Date().toISOString()).single();
     if (!shop?.portal_enabled)
-      return NextResponse.json(
-        { error: "This shop is not accepting orders." },
-        { status: 404 },
-      );
-    const { data: existing } = await supabase
-      .from("print_orders")
-      .select("public_id")
-      .eq("shop_id", shop.id)
-      .eq("idempotency_key", idempotencyKey)
-      .maybeSingle();
+      return NextResponse.json({ error: "This shop is not accepting orders." }, { status: 404 });
+    if (files.some((f: any) => !f.path.startsWith(`${shop.id}/incoming/`)))
+      return NextResponse.json({ error: "Invalid uploaded file reference." }, { status: 400 });
+    const { data: existing } = await supabase.from("print_orders").select("public_id").eq("shop_id", shop.id).eq("idempotency_key", idempotencyKey).maybeSingle();
     if (existing)
-      return NextResponse.json(
-        {
-          error:
-            "This order was already submitted. Use the Order ID shown on the original confirmation.",
-          orderId: existing.public_id,
-        },
-        { status: 409 },
-      );
-    const parsed: Array<{
-      file: File;
-      bytes: Uint8Array;
-      meta: OrderFileInput;
-    }> = [];
-    for (const file of files) {
-      if (!ALLOWED_MIME.has(file.type) || file.size < 1 || file.size > maxBytes)
-        throw new Error(`${file.name}: invalid type or size.`);
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      if (!hasAllowedMagic(bytes, file.type))
-        throw new Error(`${file.name}: file content does not match its type.`);
+      return NextResponse.json({ error: "This order was already submitted. Use the Order ID shown on the original confirmation.", orderId: existing.public_id }, { status: 409 });
+    const parsed: Array<{ path: string; meta: OrderFileInput }> = [];
+    for (const item of files) {
+      const { data: stored, error: downloadError } = await supabase.storage.from("print-documents").download(item.path);
+      if (downloadError || !stored) throw new Error(`${item.name}: uploaded file could not be verified.`);
+      const bytes = new Uint8Array(await stored.arrayBuffer());
+      if (bytes.byteLength !== item.size || !hasAllowedMagic(bytes, item.type)) throw new Error(`${item.name}: file content or size could not be verified.`);
       let pageCount = 1;
-      if (file.type === "application/pdf") {
-        try {
-          pageCount = (
-            await PDFDocument.load(bytes, {
-              ignoreEncryption: false,
-              updateMetadata: false,
-            })
-          ).getPageCount();
-        } catch {
-          throw new Error(`${file.name}: corrupted or password-protected PDF.`);
-        }
-      } else
-        await sharp(bytes, { limitInputPixels: 40000000, failOn: "error" })
-          .resize(1, 1)
-          .toBuffer();
-      if (pageCount < 1 || pageCount > 2000)
-        throw new Error(`${file.name}: unsupported page count.`);
-      parsed.push({
-        file,
-        bytes,
-        meta: { name: file.name, size: file.size, type: file.type, pageCount },
-      });
+      if (item.type === "application/pdf") {
+        try { pageCount = (await PDFDocument.load(bytes, { ignoreEncryption: false, updateMetadata: false })).getPageCount(); }
+        catch { throw new Error(`${item.name}: corrupted or password-protected PDF.`); }
+      } else await sharp(bytes, { limitInputPixels: 40000000, failOn: "error" }).resize(1, 1).toBuffer();
+      if (pageCount < 1 || pageCount > 2000) throw new Error(`${item.name}: unsupported page count.`);
+      parsed.push({ path: item.path, meta: { name: safeFileName(item.name), size: item.size, type: item.type, pageCount } });
     }
     const { data: rules } = await supabase
       .from("pricing_rules")
@@ -140,7 +84,7 @@ export async function POST(request: NextRequest) {
       settings,
       rules ?? [],
     );
-    if (form.get("amount") !== String(estimate.amount))
+    if (String(body.amount) !== String(estimate.amount))
       return NextResponse.json(
         { error: "Price changed. Refresh the portal and review the new rate." },
         { status: 409 },
@@ -177,23 +121,15 @@ export async function POST(request: NextRequest) {
     const uploaded: string[] = [];
     try {
       for (const item of parsed) {
-        const storagePath = `${shop.id}/${order.id}/${randomUUID()}-${safeFileName(item.file.name)}`;
-        const { error: uploadError } = await supabase.storage
-          .from("print-documents")
-          .upload(storagePath, item.bytes, {
-            contentType: item.file.type,
-            upsert: false,
-            cacheControl: "0",
-          });
-        if (uploadError) throw uploadError;
+        const storagePath = item.path;
         uploaded.push(storagePath);
         const { error: fileError } = await supabase.from("order_files").insert({
           order_id: order.id,
           shop_id: shop.id,
           storage_path: storagePath,
-          original_name: item.file.name,
-          mime_type: item.file.type,
-          size_bytes: item.file.size,
+          original_name: item.meta.name,
+          mime_type: item.meta.type,
+          size_bytes: item.meta.size,
           page_count: item.meta.pageCount,
           scan_status: "pending",
         });

@@ -1,0 +1,15 @@
+PRINTORA 3.5.5 - Direct Supabase upload fix
+
+Customer documents are now uploaded directly from the browser to the existing Supabase Storage bucket using short-lived signed upload URLs. The Vercel API receives only small JSON metadata and verifies the uploaded object before creating the order.
+
+This removes the customer document bytes from the Vercel Serverless Function request, avoiding the approximately 4.5 MB Vercel request-body limit.
+
+Supabase dashboard check:
+- Storage > Buckets > print-documents
+- Set the bucket file size limit to at least 100 MB (or the maximum your Supabase plan permits).
+- Keep the bucket private. Do not make print-documents public.
+- No SQL migration or database reset is required.
+
+Vercel:
+- No new environment variable is introduced by this change.
+- Keep existing Supabase URL and publishable/secret key variables unchanged.
